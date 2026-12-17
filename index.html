@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<title>小綠人過馬路</title>
+<meta name="claude:search" content="紙雕風格的橫向捲軸小遊戲。玩家操控背書包的小朋友向右走，遇到斑馬線要看行人號誌：小綠人亮才能過，小紅人就要等。畫面像一層層剪紙，有遠山、房子、樹與來車。類似過馬路、Crossy Road 的休閒遊戲。">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f3ead7;--ink:#4a3b2a;--card:#fffaf0;--btn:#2f9e6b;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#2a2218;--ink:#f3ead7;--card:#3a3024}}
+:root[data-theme="dark"]{--bg:#2a2218;--ink:#f3ead7;--card:#3a3024}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;user-select:none;-webkit-user-select:none;touch-action:none}
+#wrap{position:relative;width:min(100vw,960px)}
+canvas{width:100%;display:block;aspect-ratio:16/9;border-radius:10px;box-shadow:0 4px 0 rgba(0,0,0,.18)}
+#ov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+#card{background:var(--card);color:var(--ink);padding:18px 26px;border-radius:14px;text-align:center;box-shadow:4px 6px 0 rgba(0,0,0,.25);max-width:80%}
+#card h1{margin:0 0 6px;font-size:clamp(20px,5vw,34px)}
+#card p{margin:4px 0 12px;font-size:clamp(12px,2.6vw,16px);line-height:1.5}
+button{font:inherit;font-weight:700;border:0;border-radius:12px;background:var(--btn);color:#fff;padding:10px 26px;font-size:18px;box-shadow:0 5px 0 rgba(0,0,0,.25);cursor:pointer}
+button:active{transform:translateY(3px);box-shadow:0 2px 0 rgba(0,0,0,.25)}
+#bar{display:flex;gap:12px}#go{width:min(52vw,250px);padding:16px;font-size:22px}#jp{width:min(30vw,130px);padding:16px;font-size:22px;background:#e07a2f}
+</style></head><body>
+<div id="wrap"><canvas id="c"></canvas>
+<div id="ov"><div id="card"></div></div></div>
+<div id="bar"><button id="go">按住前進 ▶</button><button id="jp">跳 ⤴</button></div>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d'),ov=document.getElementById('ov'),card=document.getElementById('card'),goBtn=document.getElementById('go');
+const W=960,H=540,HZ=330,GY=440,RW=250,dpr=Math.min(2,window.devicePixelRatio||1);
+cv.width=W*dpr;cv.height=H*dpr;
+let seed=11;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+const mod=(a,b)=>((a%b)+b)%b;
+const LEVELS=[
+{name:'上學路口',n:3,g0:5,gm:3.6,cs:.55,cdm:1.1,ob:0,sky:'#bfe3e0',tip:'看小綠人才能過馬路'},
+{name:'路障街',n:4,g0:4.6,gm:3.2,cs:.6,cdm:1,ob:1,moto:1,sky:'#bfe3e0',tip:'機車變多了;路障要按「跳」跳過去'},
+{name:'公車大道',n:4,g0:4.4,gm:2.9,cs:.65,cdm:.9,ob:2,moto:1,bus:1,sky:'#f5c9a8',tip:'公車又寬又慢,等它開走再走'},
+{name:'雨天路滑',n:5,g0:4.2,gm:2.7,cs:.72,cdm:.85,ob:2,moto:1,bus:1,dog:1,rain:1,broken:1,sky:'#9fb4c4',tip:'下雨了,車變快,倒數也壞了'},
+{name:'夜間大冒險',n:6,g0:4,gm:2.6,cs:.8,cdm:.8,ob:3,moto:1,bus:1,dog:1,night:1,sky:'#2b3a67',tip:'天黑了,小心亂跑的小狗'}];
+let L,N,CX,WINX,END,OFF,TREES,OBS;
+function build(n){L=LEVELS[n];N=L.n;seed=31+n*7;CX=[];for(let i=0;i<N;i++)CX.push(900+i*1050);
+WINX=CX[N-1]+RW+560;END=WINX+300;OFF=CX.map(()=>rnd()*9);TREES=[];OBS=[];
+for(let x=80;x<END;x+=170+rnd()*160){if(CX.some(c=>x>c-90&&x<c+RW+60))continue;TREES.push({x,s:.8+rnd()*.5})}
+const ty=L.dog?['cone','box','dog']:['cone','box'],segs=[[420,CX[0]-170]];for(let i=0;i<N-1;i++)segs.push([CX[i]+RW+170,CX[i+1]-170]);
+segs.forEach(([a,b],si)=>{const m=si?L.ob:Math.min(L.ob,1);for(let k=0;k<m;k++){const x=a+(b-a)*(k+.5+(rnd()-.5)*.4)/m,t=ty[Math.floor(rnd()*ty.length)];OBS.push({t,bx:x,x,ph:rnd()*6,h:t=='cone'?40:t=='box'?34:32,hw:t=='dog'?16:t=='cone'?10:15})}})}
+build(0);
+const PAL=['#f2a65a','#e76f51','#f4d58d','#84a59d','#e9c46a','#c9ada7'];
+const BLD=[];{let x=0;while(x<1700){const w=70+rnd()*80;BLD.push({x,w,h:90+rnd()*150,c:PAL[Math.floor(rnd()*PAL.length)]});x+=w+10+rnd()*30}}
+const CLD=[];for(let i=0;i<5;i++)CLD.push({x:i*300+rnd()*100,y:50+rnd()*90,s:.7+rnd()*.6});
+
+let lvl=0,g=newG();
+const keys={r:false};let hold=false;
+function sig(i,t){const R=5.5,G=Math.max(L.gm,L.g0-i*.4),F=2,T=R+G+F,p=(t+OFF[i])%T;
+ return p<R?{s:0,p,R,left:R-p}:p<R+G?{s:1,p,R,left:T-p}:{s:2,p,R,left:T-p}}
+function say(m){g.msg=m;g.msgT=1.8}
+function reset(){build(lvl);g=newG();g.st='play';ov.style.display='none';say('第'+(lvl+1)+'關 '+L.name+':'+L.tip);if(0)say('小綠人亮才能走!')}
+function showCard(h,p,b){card.innerHTML='<h1>'+h+'</h1><p>'+p+'</p><button id="st">'+b+'</button>';ov.style.display='flex';document.getElementById('st').onclick=reset}
+showCard('🚸 小綠人過馬路','【共 5 關】遇到路障、小狗要按「跳」(空白鍵 / ↑)跳過去!<br>'+'按住下方按鈕(或鍵盤 → / D)往前走。<br>走到斑馬線前先停下,等<b style="color:#2f9e6b">小綠人</b>亮了再過,<br>小紅人或閃爍時別硬闖!','開始上學');
+function pen(m){g.lives--;g.inv=1.6;say(m);
+ const i=g.inRoad>=0?g.inRoad:0;g.x=CX[i]-80;g.vx=0;g.inRoad=-1;
+ if(g.lives<=0){g.st='lose';showCard('😢 今天遲到了','你一共過了 '+g.crossed+' / '+N+' 個路口。<br>記得:紅燈停、綠燈行。','再試一次')}}
+function update(dt){
+ g.t+=dt;if(g.msgT>0)g.msgT-=dt;if(g.inv>0)g.inv-=dt;
+ for(let i=0;i<N;i++){if(Math.abs(CX[i]-g.x)>1300)continue;const s=sig(i,g.t);
+  if(s.s==0&&s.p<s.R-2.4){g.cd[i]-=dt;if(g.cd[i]<=0){let k='car',r=Math.random();if(L.bus&&r<.18&&s.p<s.R-3.3)k='bus';else if(L.moto&&r<.5)k='moto';g.cars.push({i,k,z:0,lane:k=='bus'?.5:[.2,.5,.8][Math.floor(Math.random()*3)],v:k=='moto'?L.cs+.4:k=='bus'?.45:L.cs,hw:k=='moto'?20:k=='bus'?78:45,c:['#e76f51','#457b9d','#f4a261','#8d6cc0','#2a9d8f'][Math.floor(Math.random()*5)]});g.cd[i]=(.6+Math.random()*.7)*L.cdm}}}
+ g.cars.forEach(c=>c.z+=c.v*dt);g.cars=g.cars.filter(c=>c.z<1.45);
+ if(g.st!=='play')return;
+ const mv=keys.r||hold;
+ g.vx+=((mv?150:0)-g.vx)*Math.min(1,dt*10);g.x=Math.max(40,g.x+g.vx*dt);g.ph+=g.vx*dt*.09;g.vy-=1500*dt;g.y+=g.vy*dt;if(g.y<=0){g.y=0;g.vy=0}OBS.forEach(o=>{if(o.t=='dog')o.x=o.bx+Math.sin(g.t*1.5+o.ph)*60});
+ let ri=-1;for(let i=0;i<N;i++)if(g.x>CX[i]&&g.x<CX[i]+RW)ri=i;
+ if(ri>=0&&g.inRoad<0){const s=sig(ri,g.t);g.inRoad=ri;
+  if(s.s==0&&g.inv<=0){pen('闖紅燈!紅燈要停下來等');return}
+  if(s.s==2)say('綠燈閃爍了,不要再進去!')}
+ if(ri<0)g.inRoad=-1;
+ for(let i=0;i<N;i++)if(!g.done[i]&&g.x>CX[i]+RW+30){g.done[i]=1;g.crossed++;say('平安過馬路!('+g.crossed+'/'+N+')')}
+ if(g.inRoad>=0&&g.inv<=0)for(const c of g.cars){if(c.i!==g.inRoad||c.z<.92||c.z>1.08)continue;
+  if(Math.abs(CX[c.i]+RW*c.lane-g.x)<c.hw+8){pen('被車撞到了!');return}}
+ for(const o of OBS)if(g.inv<=0&&Math.abs(g.x-o.x)<10+o.hw&&g.y<o.h-6){stumble();return}if(g.x>WINX){g.st='win';winCard();return}if(0){showCard('🏫 平安到學校!','你過了全部 '+N+' 個路口,還剩 '+g.lives+' 顆愛心。','再玩一次')}}
+function sh(on){ctx.shadowColor=on?'rgba(70,45,20,.3)':'transparent';ctx.shadowOffsetX=on?3*dpr:0;ctx.shadowOffsetY=on?4*dpr:0;ctx.shadowBlur=on?2*dpr:0}
+function rr(x,y,w,h,r,c){ctx.fillStyle=c;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill()}
+function ci(x,y,r,c){ctx.fillStyle=c;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill()}
+function hills(f,base,amp,col){const o=g.cam*f,st=Math.floor(o/40)*40;ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(-50,HZ+10);
+ for(let wx=st-40;wx<o+W+80;wx+=40){const j=((Math.floor(wx/40)*7919)%13+13)%13/13*8;
+  ctx.lineTo(wx-o,base-amp*(.6+.4*Math.sin(wx*.005))-amp*.4*Math.sin(wx*.013)-j)}
+ ctx.lineTo(W+90,HZ+10);ctx.closePath();ctx.fill()}
+function man(x,y,col,ph,stand){ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=3;ctx.lineCap='round';
+ ci(x,y-13,4,col);ctx.beginPath();ctx.moveTo(x,y-8);ctx.lineTo(x,y+3);
+ const a=stand?0:Math.sin(ph)*6;
+ ctx.moveTo(x,y-5);ctx.lineTo(x-5+a,y);ctx.moveTo(x,y-5);ctx.lineTo(x+5-a,y);
+ ctx.moveTo(x,y+3);ctx.lineTo(x-4+(stand?0:a),y+13);ctx.moveTo(x,y+3);ctx.lineTo(x+4-(stand?0:a),y+13);ctx.stroke()}
+function signal(i,cam){const px=CX[i]-34-cam,s=sig(i,g.t);if(px<-60||px>W+60)return;
+ rr(px-4,GY-172,8,172,2,'#8a8f98');rr(px-22,GY-264,44,92,8,'#3b3a45');
+ const blink=Math.floor(g.t*4)%2==0,gOn=s.s==1||(s.s==2&&blink);
+ ci(px,GY-241,17,'#1d1c24');ci(px,GY-195,17,'#1d1c24');
+ sh(false);man(px,GY-236,s.s==0?'#ff4d4d':'#4a2323',0,true);
+ man(px,GY-190,gOn?'#3dff8a':'#1f3a2a',g.t*(s.s==2?14:7),false);sh(true);
+ if(s.s>0&&!L.broken){ctx.font='bold 18px monospace';ctx.textAlign='center';sh(false);ctx.fillStyle=s.s==1?'#2f9e6b':'#e63946';ctx.fillText(Math.ceil(s.left),px,GY-272);sh(true)}}
+function car(sx,y,s,c){const w=90*s,h=s;
+ sh(false);ctx.fillStyle='rgba(60,40,20,.25)';ctx.beginPath();ctx.ellipse(sx,y,w*.55,8*s,0,0,7);ctx.fill();sh(true);
+ rr(sx-w/2+4*s,y-14*s,16*s,16*s,3*s,'#2b2b33');rr(sx+w/2-20*s,y-14*s,16*s,16*s,3*s,'#2b2b33');
+ rr(sx-w/2,y-44*h,w,36*s,9*s,c);rr(sx-w*.37,y-68*h,w*.74,30*s,10*s,c);
+ rr(sx-w*.3,y-63*h,w*.6,20*s,6*s,'#cfe8f0');
+ ci(sx-w*.3,y-28*h,6*s,'#fff3b0');ci(sx+w*.3,y-28*h,6*s,'#fff3b0');rr(sx-w*.16,y-30*h,w*.32,10*s,3*s,'#3b3a45')}
+function kid(sx){const mv=g.vx>5,ph=g.ph;
+ if(g.inv>0&&Math.floor(g.t*10)%2==0)return;
+ sh(false);ctx.fillStyle='rgba(60,40,20,.25)';ctx.beginPath();ctx.ellipse(sx,GY+2+g.y,Math.max(8,18-g.y*.1),5,0,0,7);ctx.fill();sh(true);
+ const sw=mv?Math.sin(ph)*.7:0;
+ ctx.save();ctx.translate(sx-3,GY-24);ctx.rotate(-sw);rr(-4,0,8,24,3,'#3d5a80');ctx.restore();
+ ctx.save();ctx.translate(sx+3,GY-24);ctx.rotate(sw);rr(-4,0,8,24,3,'#2f4a6b');ctx.restore();
+ rr(sx-22,GY-54,14,28,5,'#f4c430');
+ rr(sx-11,GY-54,22,32,7,'#e63946');
+ ctx.save();ctx.translate(sx,GY-48);ctx.rotate(sw*.8);rr(-3,0,7,20,3,'#c92a39');ctx.restore();
+ ci(sx,GY-66,12,'#ffd9b3');ctx.fillStyle='#3a2a20';ctx.beginPath();ctx.arc(sx,GY-68,12.5,Math.PI,0);ctx.fill();
+ rr(sx-12,GY-70,24,5,2,'#3a2a20');
+ ci(sx+5,GY-64,1.8,'#222');ci(sx+3,GY-59,1.4,'#ff9a8b')}
+function school(cam){const x=WINX+60-cam;if(x<-300||x>W+100)return;
+ rr(x,GY-190,240,190,6,'#f4d58d');rr(x+80,GY-240,80,60,6,'#e76f51');
+ ctx.fillStyle='#e76f51';ctx.beginPath();ctx.moveTo(x-12,GY-190);ctx.lineTo(x+120,GY-250);ctx.lineTo(x+252,GY-190);ctx.fill();
+ rr(x+95,GY-90,50,90,4,'#84a59d');
+ for(let k=0;k<2;k++){rr(x+20+k*150,GY-150,50,40,4,'#cfe8f0');rr(x+20+k*150,GY-80,50,40,4,'#cfe8f0')}
+ rr(x+118,GY-330,5,90,1,'#8a8f98');rr(x+123,GY-330,36,22,2,'#e63946');
+ sh(false);ctx.fillStyle='#3b3a45';ctx.font='bold 22px sans-serif';ctx.textAlign='center';ctx.fillText('小 學',x+120,GY-206);sh(true)}
+function draw(){
+ ctx.setTransform(dpr,0,0,dpr,0,0);const cam=g.cam=Math.max(0,Math.min(END-W,g.x-280));
+ sh(false);ctx.fillStyle=L.sky;ctx.fillRect(0,0,W,H);sh(true);
+ ci(790,105,44,L.night?'#f4f1de':'#f7c948');ci(790,105,60,L.night?'rgba(244,241,222,.25)':'rgba(247,201,72,.3)');
+ CLD.forEach(c=>{const x=mod(c.x-cam*.15,1500)-200,y=c.y,s=c.s;ci(x,y,26*s,'#fffaf0');ci(x+28*s,y+4*s,20*s,'#fffaf0');ci(x-26*s,y+6*s,18*s,'#fffaf0');rr(x-30*s,y+6*s,70*s,20*s,10*s,'#fffaf0')});
+ hills(.25,HZ-60,90,'#a9d6c4');hills(.4,HZ-10,60,'#7dbfa5');
+ BLD.forEach(b=>{const sx=mod(b.x-cam*.6,1700)-200;if(sx>W)return;rr(sx,HZ-b.h,b.w,b.h,[5,5,0,0],b.c);
+  sh(false);for(let yy=HZ-b.h+16;yy<HZ-20;yy+=28)for(let xx=sx+10;xx<sx+b.w-14;xx+=24)rr(xx,yy,11,15,2,'#fff3c9');sh(true)});
+ sh(false);ctx.fillStyle='#ead9b5';ctx.fillRect(0,HZ,W,H-HZ);ctx.fillStyle='#cdb98f';ctx.fillRect(0,HZ,W,12);
+ ctx.strokeStyle='#d8c59b';ctx.lineWidth=2;for(let wx=Math.floor(cam/130)*130;wx<cam+W+130;wx+=130){ctx.beginPath();ctx.moveTo(wx-cam,HZ+12);ctx.lineTo(wx-cam-30,H);ctx.stroke()}
+ sh(true);
+ for(let i=0;i<N;i++){const x=CX[i]-cam;if(x>W||x+RW<0)continue;
+  rr(x,HZ,RW,H-HZ,0,'#5c5a63');sh(false);
+  ctx.fillStyle='#f6e7a1';for(const lx of[.35,.65])for(let y=HZ+8;y<H;y+=34)ctx.fillRect(x+RW*lx-2,y,4,18);
+  ctx.fillStyle='#fffaf0';for(let bx=x+8;bx<x+RW-14;bx+=34)ctx.fillRect(bx,GY-28,20,68);sh(true)}
+ TREES.forEach(t=>{const x=t.x-cam;if(x<-80||x>W+80)return;rr(x-6,GY-60*t.s,12,60*t.s,3,'#8b5e3c');ci(x,GY-85*t.s,34*t.s,'#4f9d69');ci(x+16*t.s,GY-70*t.s,24*t.s,'#6bb97f');ci(x-18*t.s,GY-68*t.s,22*t.s,'#5aa974')});
+ school(cam);drawObs(cam);
+ if(L.night){sh(false);ctx.fillStyle='rgba(15,20,60,.42)';ctx.fillRect(0,0,W,H);sh(true)}for(let i=0;i<N;i++)signal(i,cam);
+ const cs=[...g.cars].sort((a,b)=>a.z-b.z),pos=c=>{const z=c.z,sc=.28+.72*Math.min(z,1)+(z>1?(z-1)*1.2:0),y=HZ+(GY-HZ)*z,mid=CX[c.i]+RW/2,x=mid+RW*(c.lane-.5)*(.4+.6*Math.min(z,1.2))-cam;return{sc,y,x}};
+ cs.filter(c=>c.z<1).forEach(c=>veh(c,pos(c)));
+ ctx.save();ctx.translate(0,-g.y);kid(g.x-cam);ctx.restore();
+ cs.filter(c=>c.z>=1).forEach(c=>veh(c,pos(c)));
+ sh(false);if(L.rain){ctx.strokeStyle='rgba(255,255,255,.55)';ctx.lineWidth=2;for(let k=0;k<70;k++){const rx=mod(k*97-g.t*120,W+40),ry=mod(k*53+g.t*620,H);ctx.beginPath();ctx.moveTo(rx,ry);ctx.lineTo(rx-6,ry+18);ctx.stroke()}}ctx.textAlign='left';ctx.font='26px sans-serif';let hs='';for(let i=0;i<3;i++)hs+=i<g.lives?'❤️':'🤍';ctx.fillText(hs,16,38);
+ ctx.textAlign='right';ctx.font='bold 20px sans-serif';ctx.fillStyle=L.night?'#fffaf0':'#4a3b2a';ctx.fillText('第'+(lvl+1)+'關 '+L.name+'  路口 '+g.crossed+'/'+N,W-16,34);
+ if(g.msgT>0){const m=g.msg;ctx.font='bold 24px sans-serif';const w=ctx.measureText(m).width+40;sh(true);rr(W/2-w/2,64,w,46,10,'#fffaf0');sh(false);ctx.fillStyle='#4a3b2a';ctx.textAlign='center';ctx.fillText(m,W/2,96)}
+ sh(true)}
+let last=performance.now();
+function loop(n){const dt=Math.min(.05,(n-last)/1000);last=n;update(dt);draw();requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+addEventListener('keydown',e=>{if(['ArrowRight','d','D'].includes(e.key)){keys.r=true;e.preventDefault()}if([' ','ArrowUp','w','W'].includes(e.key)){jump();e.preventDefault()}});
+document.getElementById('jp').addEventListener('pointerdown',e=>{jump();e.preventDefault()});
+function newG(){return{st:'menu',x:200,vx:0,ph:0,t:0,lives:3,crossed:0,done:[],inRoad:-1,inv:0,msg:'',msgT:0,cars:[],cd:CX.map(()=>0),y:0,vy:0}}
+function jump(){if(g.st==='play'&&g.y===0&&g.vy===0)g.vy=470}
+function stumble(){g.lives--;g.inv=1.2;g.x=Math.max(40,g.x-90);g.vx=0;say('絆倒了!遇到障礙要按「跳」');if(g.lives<=0){g.st='lose';showCard('😢 今天遲到了','你被障礙絆倒太多次了。<br>遇到障礙記得跳過去!','再試一次')}}
+function winCard(){if(lvl<LEVELS.length-1){lvl++;showCard('🏫 平安到學校!','還剩 '+g.lives+' 顆愛心。<br>下一關:第'+(lvl+1)+'關「'+LEVELS[lvl].name+'」<br>'+LEVELS[lvl].tip,'下一關')}else{lvl=0;showCard('🏆 全破!','你平安走完 5 關,是交通安全小達人!','再玩一次')}}
+function veh(c,p){c.k=='moto'?moto(p.x,p.y,p.sc,c.c):c.k=='bus'?bus(p.x,p.y,p.sc):car(p.x,p.y,p.sc,c.c)}
+function shd(x,y,rx,ry){sh(false);ctx.fillStyle='rgba(60,40,20,.25)';ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,7);ctx.fill();sh(true)}
+function moto(sx,y,s,c){shd(sx,y,28*s,6*s);rr(sx-11*s,y-70*s,22*s,28*s,6*s,'#3d5a80');rr(sx-12*s,y-52*s,24*s,24*s,8*s,c);rr(sx-22*s,y-60*s,44*s,6*s,3*s,'#444');rr(sx-4*s,y-30*s,8*s,30*s,3*s,'#2b2b33');ci(sx,y-40*s,5*s,'#fff3b0');ci(sx,y-78*s,10*s,'#ffd23f')}
+function bus(sx,y,s){const w=150*s;shd(sx,y,w*.55,8*s);rr(sx-w*.4,y-14*s,24*s,16*s,3*s,'#2b2b33');rr(sx+w*.4-24*s,y-14*s,24*s,16*s,3*s,'#2b2b33');rr(sx-w/2,y-98*s,w,88*s,12*s,'#f2c14e');rr(sx-w*.44,y-90*s,w*.88,36*s,6*s,'#cfe8f0');rr(sx-w/2,y-48*s,w,9*s,0,'#e63946');ci(sx-w*.36,y-26*s,6*s,'#fff3b0');ci(sx+w*.36,y-26*s,6*s,'#fff3b0');rr(sx-w*.14,y-30*s,w*.28,12*s,3*s,'#3b3a45')}
+function drawObs(cam){OBS.forEach(o=>{const x=o.x-cam;if(x<-60||x>W+60)return;
+if(o.t=='cone'){rr(x-14,GY-4,28,6,2,'#444');ctx.fillStyle='#ff7a1a';ctx.beginPath();ctx.moveTo(x-10,GY-3);ctx.lineTo(x+10,GY-3);ctx.lineTo(x,GY-40);ctx.fill();rr(x-6,GY-22,12,5,1,'#fffaf0')}
+else if(o.t=='box'){rr(x-15,GY-34,30,34,3,'#c69a63');rr(x-15,GY-20,30,5,0,'#a67c45')}
+else{const d=Math.cos(g.t*1.5+o.ph)>0?1:-1,w=Math.sin(g.t*14)*3;rr(x-17,GY-30,32,17,8,'#c98f5a');ci(x+d*17,GY-32,9,'#c98f5a');rr(x+d*17-4,GY-44,8,9,3,'#8a5a2b');ci(x+d*22,GY-33,1.6,'#222');rr(x-14+w,GY-14,6,14,2,'#a8743f');rr(x+6-w,GY-14,6,14,2,'#a8743f');rr(x-d*19,GY-34,5,14,2,'#c98f5a')}})}
+addEventListener('keyup',e=>{if(['ArrowRight','d','D'].includes(e.key))keys.r=false});
+const on=v=>e=>{hold=v;e.preventDefault()};
+goBtn.addEventListener('pointerdown',on(true));['pointerup','pointerleave','pointercancel'].forEach(t=>goBtn.addEventListener(t,on(false)));
+cv.addEventListener('pointerdown',on(true));['pointerup','pointerleave','pointercancel'].forEach(t=>cv.addEventListener(t,on(false)));
+</script></body></html>
